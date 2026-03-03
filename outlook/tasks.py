@@ -56,7 +56,7 @@ def parse_olm_dirs(olm_dirs):
 
 
 @shared_task
-def parse_olm(olm_filename):
+def parse_olm(olm_filename, fast_mode=True):
     if not zipfile.is_zipfile(olm_filename):
         log.error('[{}] is not a zipfile'.format(olm_filename))
         return
@@ -65,11 +65,12 @@ def parse_olm(olm_filename):
         olm_item_urls = zf.namelist()
     log.info('{} items in {}'.format(len(olm_item_urls), olm_filename))
     for olm_item_url in olm_item_urls:
-        parse_olm_item(olm_filename, olm_item_url)
+        parse_olm_item(olm_filename, olm_item_url, fast_mode=fast_mode)
+
 
 
 @shared_task
-def parse_olm_item(olm_filename, olm_item_url):
+def parse_olm_item(olm_filename, olm_item_url, fast_mode=True):
     msg = ''
     dirs = olm_item_url.split('/')
 
@@ -104,7 +105,7 @@ def parse_olm_item(olm_filename, olm_item_url):
             return True
 
         log.debug('Parsing email xml: [{}]'.format(olm_item_url))
-        parse_email.delay(olm_filename, olm_item_url)
+        parse_email.delay(olm_filename, olm_item_url, fast_mode=fast_mode)
 
         return True
 
@@ -164,7 +165,7 @@ def parse_contacts(olm_filename, olm_item_url):
 
 
 @shared_task
-def parse_email(olm_filename, olm_item_url):
+def parse_email(olm_filename, olm_item_url, fast_mode=True):
 
     with zipfile.ZipFile(olm_filename, mode='r', allowZip64=True) as zf:
         with zf.open(olm_item_url) as xml_item:
@@ -281,21 +282,25 @@ def parse_email(olm_filename, olm_item_url):
             result['has_html'] = has_html
             # assert(0)
 
-        # def get_OPFMessageCopyBody(self): return self.OPFMessageCopyBody
-        # def set_OPFMessageCopyBody(self, OPFMessageCopyBody): self.OPFMessageCopyBody = OPFMessageCopyBody
-        if email.get_OPFMessageCopyBody():
-            body = email.get_OPFMessageCopyBody().get_valueOf_()
-            log.debug('body:[{}]'.format(body))
-            result['body'] = body
-            # assert(0)
+        if not fast_mode:
+            # def get_OPFMessageCopyBody(self): return self.OPFMessageCopyBody
+            # def set_OPFMessageCopyBody(self, OPFMessageCopyBody): self.OPFMessageCopyBody = OPFMessageCopyBody
+            if email.get_OPFMessageCopyBody():
+                body = email.get_OPFMessageCopyBody().get_valueOf_()
+                log.debug('body:[{}]'.format(body))
+                result['body'] = body
+                # assert(0)
 
-        # def get_OPFMessageCopyHTMLBody(self): return self.OPFMessageCopyHTMLBody
-        # def set_OPFMessageCopyHTMLBody(self, OPFMessageCopyHTMLBody): self.OPFMessageCopyHTMLBody = OPFMessageCopyHTMLBody
-        if email.get_OPFMessageCopyHTMLBody():
-            html_body = email.get_OPFMessageCopyHTMLBody().get_valueOf_()
-            log.debug('html_body:[{}]'.format(html_body))
-            result['html_body'] = html_body
-            # assert(0)
+            # def get_OPFMessageCopyHTMLBody(self): return self.OPFMessageCopyHTMLBody
+            # def set_OPFMessageCopyHTMLBody(self, OPFMessageCopyHTMLBody): self.OPFMessageCopyHTMLBody = OPFMessageCopyHTMLBody
+            if email.get_OPFMessageCopyHTMLBody():
+                html_body = email.get_OPFMessageCopyHTMLBody().get_valueOf_()
+                log.debug('html_body:[{}]'.format(html_body))
+                result['html_body'] = html_body
+                # assert(0)
+        else:
+            result['body'] = ''
+            result['html_body'] = ''
 
         # def get_OPFMessageCopyReferences(self): return self.OPFMessageCopyReferences
         # def set_OPFMessageCopyReferences(self, OPFMessageCopyReferences): self.OPFMessageCopyReferences = OPFMessageCopyReferences
@@ -567,37 +572,38 @@ def parse_email(olm_filename, olm_item_url):
 
         # def get_OPFMessageCopyAttachmentList(self): return self.OPFMessageCopyAttachmentList
         # def set_OPFMessageCopyAttachmentList(self, OPFMessageCopyAttachmentList): self.OPFMessageCopyAttachmentList = OPFMessageCopyAttachmentList
-        attachments = email.get_OPFMessageCopyAttachmentList()
         result['attachments'] = []
-        if attachments:
-            count = 0
-            for attachment in attachments.get_messageAttachment():
-                log.debug('Attchment [{}]: {}, {}, {}, {}, {}, {}'.format(
-                    count,
-                    attachment.get_OPFAttachmentContentExtension(),
-                    float(attachment.get_OPFAttachmentContentFileSize()
-                            ) / 1024.,
-                    attachment.get_OPFAttachmentContentFileSize(),
-                    # attachment.get_OPFAttachmentContentID(),
-                    attachment.get_OPFAttachmentContentType(),
-                    attachment.get_OPFAttachmentName(),
-                    attachment.get_OPFAttachmentURL(),
-                ))
-                attachment_django = {}
-                attachment_django['content_extension'] = attachment.get_OPFAttachmentContentExtension(
-                )
+        if not fast_mode:
+            attachments = email.get_OPFMessageCopyAttachmentList()
+            if attachments:
+                count = 0
+                for attachment in attachments.get_messageAttachment():
+                    log.debug('Attchment [{}]: {}, {}, {}, {}, {}, {}'.format(
+                        count,
+                        attachment.get_OPFAttachmentContentExtension(),
+                        float(attachment.get_OPFAttachmentContentFileSize()
+                                ) / 1024.,
+                        attachment.get_OPFAttachmentContentFileSize(),
+                        # attachment.get_OPFAttachmentContentID(),
+                        attachment.get_OPFAttachmentContentType(),
+                        attachment.get_OPFAttachmentName(),
+                        attachment.get_OPFAttachmentURL(),
+                    ))
+                    attachment_django = {}
+                    attachment_django['content_extension'] = attachment.get_OPFAttachmentContentExtension(
+                    )
 
-                attachment_django['content_filesize'] = float(
-                    attachment.get_OPFAttachmentContentFileSize())
-                # attachment.get_OPFAttachmentContentID(),
-                attachment_django['content_type'] = attachment.get_OPFAttachmentContentType(
-                )
-                attachment_django['content_name'] = attachment.get_OPFAttachmentName(
-                )
-                attachment_django['olm_item_url'] = attachment.get_OPFAttachmentURL(
-                )
-                count += 1
-                result['attachments'].append(attachment_django)
+                    attachment_django['content_filesize'] = float(
+                        attachment.get_OPFAttachmentContentFileSize())
+                    # attachment.get_OPFAttachmentContentID(),
+                    attachment_django['content_type'] = attachment.get_OPFAttachmentContentType(
+                    )
+                    attachment_django['content_name'] = attachment.get_OPFAttachmentName(
+                    )
+                    attachment_django['olm_item_url'] = attachment.get_OPFAttachmentURL(
+                    )
+                    count += 1
+                    result['attachments'].append(attachment_django)
 
         # job used to add email to django site
         add_email.delay(result)
@@ -699,7 +705,7 @@ def add_email(email_result, full_check=False):
         )
         django_sender_addresses.append(django_sender_address)
     if django_sender_addresses:
-        django_email.django_sender_addresses.add(*django_sender_address)
+        django_email.sender_addresses.add(*django_sender_addresses)
 
     django_to_addresses = []
     for to_address_result in email_result.get('to_addresses', []):

@@ -1,4 +1,9 @@
+import zipfile
+import logging
 from django.db import models
+from django.utils.functional import cached_property
+
+logger = logging.getLogger(__name__)
 
 
 class Email(models.Model):
@@ -219,3 +224,37 @@ class Email(models.Model):
         null=True,
         on_delete=models.CASCADE,
     )
+
+    @cached_property
+    def dynamic_content(self):
+        """
+        Dynamically retrieve full email content from OLM file.
+        Returns the first email object found in the XML item.
+        """
+        from outlook.xml_parser import emails
+        try:
+            with zipfile.ZipFile(self.olm_filename, mode='r', allowZip64=True) as zf:
+                with zf.open(self.olm_item_url) as xml_item:
+                    _emails = emails.parse(xml_item, silence=True)
+                    email_objs = _emails.get_email()
+                    if email_objs:
+                        return email_objs[0]
+        except Exception as e:
+            logger.error(f"Failed to dynamically load email content from {self.olm_item_url}: {e}")
+        return None
+
+    def get_dynamic_body(self):
+        if self.body:
+            return self.body
+        content = self.dynamic_content
+        if content and content.get_OPFMessageCopyBody():
+            return content.get_OPFMessageCopyBody().get_valueOf_()
+        return ""
+
+    def get_dynamic_html_body(self):
+        if self.html_body:
+            return self.html_body
+        content = self.dynamic_content
+        if content and content.get_OPFMessageCopyHTMLBody():
+            return content.get_OPFMessageCopyHTMLBody().get_valueOf_()
+        return ""

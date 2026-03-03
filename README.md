@@ -1,37 +1,60 @@
-# kosmos: a olm2django tool
+# kosmos: 微软 Outlook OLM 邮件存档浏览器
 
-可以查看、检索微软 Outlook 导出的 OLM 邮件存档文件的本地系统（使用 Django 搭建）
+一个基于 Django 搭建的本地系统，用于查看、检索从 Mac 版 Microsoft Outlook 导出的 OLM 邮件存档文件。
 
-A local Django system, used to view and search email data, which imported from Microsoft Outlook OLM archive file
+## 💡 特性 (New)
 
-## 背景
+- **动态检索 (Dynamic Loading)**: 针对超大 OLM 文件进行了深度优化。数据库中仅存储邮件元数据（主题、日期、发件人等），正文和附件仅在查看详情时从 OLM 压缩包中实时解析。
+- **快速导入**: 显著降低了磁盘占用和初始解析时间，数十 GB 的 OLM 文件也能迅速索引完成。
+- **uv 包管理**: 使用最新的 Python 包管理工具 `uv`，提供极速的环境初始化和依赖同步。
 
-微软的 Outlook 可以选择导出邮件存档为外部的 OLM 文件，但是并没有提供官方的浏览工具。
-目前只在 Windows 系统发现有收费的软件，其他系统上没有发现。
+## 🛠️ 环境准备
 
-## 最坑爹的点
+项目使用 [uv](https://github.com/astral-sh/uv) 进行管理。
 
-MAC OS 上的 Outlook 邮件存储使用的数据库系统，无法指定多个分散的位置
-`Windows 版可以指定不同的邮箱文件
+1. **安装 uv**:
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+2. **安装依赖并同步环境**:
+   ```powershell
+   uv sync
+   ```
+3. **数据库初始化**:
+   ```powershell
+   uv run manage.py migrate
+   ```
 
-MacBookPro 可怜的 128G SSD 存储空间，随着邮件的增多，空间会很快被吞噬完毕。
-因此选择把历史邮件导出为 OLM，存储到外置硬盘上。
+## 🚀 启动项目
 
-然而再想查看历史邮件只有一个途径，就是重新导入回 Outlook 中，
-但是此时系统 SSD 已经不可能有空间做这个操作了
+项目依赖 Redis 作为 Celery 的消息队列（Message Broker），请确保 Redis 已启动。
 
-## 契机
+- **一键启动 (Web + Worker)**:
+  ```powershell
+  .\start_all.ps1
+  ```
+- **单独启动 Web**:
+  ```powershell
+  .\start_web.ps1
+  ```
+- **单独启动 Worker**:
+  ```powershell
+  .\start_worker.ps1
+  ```
 
-无论是导出的 OLM 文件，还是 Mac OS 系统上的数据库存储系统，微软都没有提供公开的格式资料。
-偶然间发现了 olm 的 xml schema 定义: [teverett/OLMReader](https://github.com/teverett/OLMReader/blob/master/src/main/resources/schema/)
-因此萌发了这个念头
+## 📥 导入 OLM 文件
 
-## 思路
+在 Django 管理后台 (`http://127.0.0.1:8000/admin/`) 或通过 Shell 触发：
 
-1. 基于 xsd 文件，解析 olm 文件
-2. 所有的邮件存储到 local 的 django 数据库中
-3. 使用 django 的 admin 做简单的浏览、搜索
+```python
+from outlook.tasks import parse_olm
+parse_olm("路径/到/你的/存档.olm", fast_mode=True)
+```
 
-## 使用手顺
+## 📖 背景
 
-T.B.D
+由于 Mac 版 Outlook 无法灵活指定存储位置，对于 128G SSD 的老款 Mac 极不友好。将邮件导出为 OLM 存储到外置硬盘是唯一的出路，但微软官方并未提供 OLM 浏览工具。本项目通过解析 OLM 内部的 XML Schema 实现了本地化的邮件归档浏览方案。
+
+## 许可
+
+MIT
